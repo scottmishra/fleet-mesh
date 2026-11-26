@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+# Local state: the database, the TLS key and any enrol token never go in an image.
+data/
+.env
+# Development entry point (fixed enrol token, no TLS). Not for a hub agents can reach.
+dev.py
+Dockerfile
+.dockerignore

@@ -1,0 +1,41 @@
+# Teleport app-service agent for the fleet-mesh dashboard.
+#
+# Lives only on the hub host, as ~/fleet-mesh/deploy/teleport/teleport.yaml,
+# next to the join token in ~/fleet-mesh/deploy/teleport/app-token. That
+# directory is gitignored and is never copied by deploy-hub.sh;
+# `deploy-hub.sh --teleport` creates teleport.yaml from this file if it is
+# missing, filling in FLEETMESH_TELEPORT_PROXY and FLEETMESH_TELEPORT_APP_ADDR
+# from deploy/fleet.env. The token is minted on the Teleport auth host:
+#
+#   docker exec teleport tctl tokens add --type=app --ttl=1h --format=text
+#
+# It is used once. After the first join the agent's identity is kept in the
+# teleport-data volume, so the (by then expired) token file just has to stay
+# where it is.
+version: v3
+teleport:
+  nodename: fleet-mesh-app
+  data_dir: /var/lib/teleport
+  proxy_server: teleport.example.com:443
+  auth_token: /etc/teleport/app-token
+  log:
+    output: stderr
+    severity: INFO
+
+auth_service:
+  enabled: false
+proxy_service:
+  enabled: false
+ssh_service:
+  enabled: false
+
+app_service:
+  enabled: true
+  apps:
+    - name: fleet-mesh
+      # The hub's dashboard listener, by compose service name. Port 8641 serves
+      # nothing that writes, so this app cannot change fleet state.
+      uri: http://hub:8641
+      public_addr: fleet-mesh.teleport.example.com
+      labels:
+        env: fleet

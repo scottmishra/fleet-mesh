@@ -1,0 +1,24 @@
+# fleet-mesh machine agent. A systemd *user* unit: the agent must run as the
+# account that owns ~/.claude and the Claude Code sessions it reports.
+# Installed to ~/.config/systemd/user/ by deploy/install-agent.sh.
+#
+# No ordering on the network: the agent is outbound-only and retries the hub
+# with backoff, and a user manager cannot order against network-online.target.
+
+[Unit]
+Description=fleet-mesh machine agent
+
+[Service]
+ExecStart=/usr/bin/python3 %h/.claude/fleet-mesh/app/fleet.py agent
+Restart=always
+RestartSec=10
+# The agent starts `claude --bg` for `fleet spawn`. Claude Code is installed in
+# ~/.local/bin, which is not on a user unit's default PATH.
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=PYTHONUNBUFFERED=1
+# Restarting or upgrading the agent must not take spawned background sessions
+# down with it: signal the agent process only, not the whole control group.
+KillMode=process
+
+[Install]
+WantedBy=default.target

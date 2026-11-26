@@ -1,0 +1,6 @@
+# Hub only. The agent and the `fleet` CLI under agent/ are stdlib-only.
+# All three ship wheels for linux/aarch64 (the hub runs on a Pi 5), so the
+# image builds without a compiler.
+fastapi==0.165.0
+uvicorn==0.54.0
+cryptography==50.0.2

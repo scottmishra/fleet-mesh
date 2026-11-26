@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+data/
+.env
+deploy/teleport/
+deploy/fleet.env
+.claude/

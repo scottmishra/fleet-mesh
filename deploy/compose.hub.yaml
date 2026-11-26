@@ -1,0 +1,71 @@
+# fleet-mesh hub. Run from the repo root on the hub host:
+#
+#   docker compose -f deploy/compose.hub.yaml up -d --build hub
+#   docker compose -f deploy/compose.hub.yaml --profile teleport up -d teleport-app
+#
+# Relative paths below resolve against this file's directory (deploy/), which is
+# why the build context is ../hub and the env file is deploy/.env.
+#
+# Only the hub is containerised. Machine agents run natively on each machine:
+# they need the host's process table, its ~/.claude and its signed-in `claude`.
+
+# Without this the project would be named after the directory ("deploy") and
+# its volumes would be deploy_hub-data, which says nothing on a shared Pi.
+name: fleet-mesh
+
+services:
+  hub:
+    build:
+      context: ../hub
+    image: fleet-mesh-hub:local
+    env_file:
+      # Holds FLEETMESH_ENROLL_TOKEN. Created on the Pi by deploy-hub.sh (mode
+      # 600) and never copied to or from another machine. Optional on purpose:
+      # with no token the hub runs with enrolment refused, which is a sane
+      # state once every machine is enrolled.
+      - path: .env
+        required: false
+    ports:
+      # Machine API. Has to be on the LAN: every agent and every `fleet` CLI
+      # call comes in here. HTTPS with the hub's own certificate plus a
+      # per-machine bearer token.
+      - "8640:8640"
+      # Dashboard, localhost only. It is plain HTTP with no login of its own,
+      # so the only ways in are a shell on the Pi and the Teleport sidecar,
+      # which reaches it over the compose network and does not use this port.
+      - "127.0.0.1:8641:8641"
+      # Keep the container-side numbers at 8640/8641 if the host side ever
+      # changes: the hub tells its two listeners apart by the port a request
+      # arrived on, and that is what keeps write routes off the dashboard.
+    volumes:
+      # SQLite database, the TLS key and certificate, and tls.fingerprint.
+      # Losing this volume means a new certificate, so every agent would have
+      # to be re-enrolled against the new fingerprint.
+      - hub-data:/data
+    restart: unless-stopped
+
+  # Isolated Teleport app-service agent with its own join token, publishing the
+  # view-only dashboard as a Teleport app (FLEETMESH_TELEPORT_APP_ADDR). The host's
+  # Teleport node agent is never touched.
+  #
+  # Behind a profile so the hub can be deployed and used before an app token
+  # has been minted: a plain `up` never starts this service. ./teleport/ is
+  # gitignored and exists only on the Pi (teleport.yaml from
+  # ../teleport.yaml.example, plus app-token).
+  teleport-app:
+    profiles: ["teleport"]
+    image: public.ecr.aws/gravitational/teleport-distroless:18.11.8
+    volumes:
+      - ./teleport:/etc/teleport:ro
+      # The agent's cluster identity. Without a volume it lives in the
+      # container's writable layer, so any recreate (image bump, config change)
+      # forces a rejoin with a fresh token: the one in ./teleport/ is
+      # single-use and has expired by then.
+      - teleport-data:/var/lib/teleport
+    depends_on:
+      - hub
+    restart: unless-stopped
+
+volumes:
+  hub-data:
+  teleport-data:
